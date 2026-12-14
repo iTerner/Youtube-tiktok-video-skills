@@ -1,0 +1,24 @@
+title = ["CAN ONE BALL", "OUTDOUBLE 10,000?"]
+chance = "SAME FLOOR HP IN BOTH LANES"
+caption = "One ball doubles its power every hit. Ten thousand balls double in number every floor. Who gets to the bottom first?"
+subline = "POWER PER HIT VS. BALLS PER FLOOR"
+natural_finish = true
+period_ms = 1895
+length = 59.745
+slowmo = 3.3
+
+[floors]
+count = 10
+hp = [2, 4, 50, 500, 4000, 60000, 400000, 1000000, 20000000, 90000000]
+
+[[lane]]
+label = "BALL"
+count = 1
+color = "blue"
+damage = "dmg 1 x2/hit"
+
+[[lane]]
+label = "BALLS"
+count = 10000
+color = "orange"
+rule = "x2/floor"

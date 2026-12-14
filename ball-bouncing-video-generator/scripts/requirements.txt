@@ -1,0 +1,4 @@
+numpy>=1.26
+Pillow>=10.4
+numba>=0.61
+imageio-ffmpeg>=0.5

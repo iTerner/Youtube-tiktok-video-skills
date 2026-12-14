@@ -1,0 +1,4 @@
+interface:
+  display_name: "Engineering Shorts"
+  short_description: "Create an original narrated 3D engineering short"
+  default_prompt: "Generate one video using $engineering-shorts. Choose the topic, render and check it, deliver both platforms’ copy, then wait for my comments."

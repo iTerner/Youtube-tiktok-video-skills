@@ -1,0 +1,29 @@
+title = ["70 MILLION BALLS", "LOSE HALF PER FLOOR"]
+chance = "TWO CHALLENGERS. ALL THREE FACE THE SAME FLOORS."
+caption = "70 million balls lose half every floor. 30,000 balls double each floor while 400,000 stay constant. Can either catch the swarm?"
+subline = "ALL THREE RACED THE SAME FLOOR HP"
+natural_finish = true
+period_ms = 1465
+length = 59.571
+slowmo = 3.3
+
+[floors]
+count = 10
+hp = [300000, 600000, 800000, 800000, 900000, 2000000, 2000000, 2000000, 2000000, 3000000]
+
+[[lane]]
+label = "BALLS"
+count = 30000
+color = "blue"
+rule = "x2/floor"
+
+[[lane]]
+label = "BALLS"
+count = 70000000
+color = "orange"
+rule = "/2/floor"
+
+[[lane]]
+label = "BALLS"
+count = 400000
+color = "green"
