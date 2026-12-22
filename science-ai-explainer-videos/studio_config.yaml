@@ -1,0 +1,56 @@
+voice:
+  provider: edge
+  voice_id: en-US-AndrewMultilingualNeural
+  base_speed: 1.08
+  whisper_model: small.en
+  tts_python: auto
+  aac_bitrate: "192k"
+  sample_rate: 48000
+  target_lufs: -16.0
+  music_db: -25.0
+  sfx_db: -23.5
+
+formats:
+  short:
+    width: 1080
+    height: 1920
+    fps: 60
+    min_s: 60.5
+    max_s: 78.0
+    captions_enabled: true
+    closing_motif: false
+    max_static_hold_s: 2.5
+  long:
+    width: 1920
+    height: 1080
+    fps: 60
+    min_s: 240.0
+    max_s: 1500.0
+    captions_enabled: false
+    closing_motif: true
+    max_static_hold_s: 12.0
+
+safe_zone:
+  top: 190
+  bottom: 1520
+  right_rail_x: 910
+  right_rail_y: 960
+  caption_y: 1390
+
+palette:
+  white: "#FFFFFF"
+  black: "#000000"
+  obsidian: "#040712"
+  text: "#F0F4FA"
+  cyan: "#4CC9F0"
+  blue: "#58C4DD"
+  gold: "#FFD166"
+  yellow: "#FFFF00"
+  coral: "#FF5964"
+  red: "#FC6255"
+  mint: "#52D1A0"
+  green: "#83C167"
+  violet: "#B388FF"
+  pink: "#FF6B9A"
+  slate: "#9AA8BA"
+  grey_dark: "#65748B"

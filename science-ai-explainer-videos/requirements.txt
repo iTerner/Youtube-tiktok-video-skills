@@ -1,0 +1,20 @@
+# Core Python dependencies for science-ai-explainer-videos (studio_v3)
+manimgx
+numpy
+pillow
+pyyaml
+edge-tts
+faster-whisper
+pytest
+
+# Optional local offline TTS (set voice.provider: kokoro in studio_config.yaml):
+# kokoro
+# soundfile
+
+# Optional Google Drive Python API backend (alternative to rclone or Antigravity gdrive plugin):
+# google-api-python-client
+# google-auth-oauthlib
+
+# System requirements (install via OS package manager and ensure they are on PATH):
+# - ffmpeg and ffprobe (required for rendering, audio mastering, and stream QA)
+# - rclone (optional, recommended for headless VM Google Drive uploads)
