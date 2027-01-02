@@ -45,3 +45,22 @@ def test_sample_frames_at_least_one_per_second(tmp_path):
 def test_non_english_transcript_stops():
     with pytest.raises(ClipStop, match="Speech is not English"):
         language_or_stop({"language": "es", "segments": []})
+
+
+def test_a_saved_transcript_is_used_again(tmp_path, monkeypatch):
+    import json
+
+    import tools.scan as scan
+
+    calls = []
+
+    def transcribe(audio, **options):
+        calls.append(options["model_size"])
+        return {"language": "en", "segments": [{"start": 0.0, "end": 1.0, "text": "hello there", "words": []}]}
+
+    monkeypatch.setattr(scan, "transcribe_audio", transcribe)
+    (tmp_path / "audio.m4a").write_bytes(b"x")
+    (tmp_path / "meta.json").write_text(json.dumps({"title": "t"}), encoding="utf-8")
+    first = scan.transcribe_source(tmp_path)
+    assert scan.transcribe_source(tmp_path) == first
+    assert calls == ["small"]

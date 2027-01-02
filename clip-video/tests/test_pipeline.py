@@ -71,7 +71,7 @@ def test_finish_keep_writes_clip_cover_and_copy(tmp_path, monkeypatch):
     real_export = edit_mod.export_vertical
 
     def spy_export(
-        src, dest, layout, title, caption_lines, facecam=None, keep_chat=False, source_credit=""
+        src, dest, layout, title, caption_lines, facecam=None, keep_chat=False, source_credit="", plan=None
     ):
         captured["caption_lines"] = list(caption_lines)
         captured["layout"] = layout
@@ -86,6 +86,7 @@ def test_finish_keep_writes_clip_cover_and_copy(tmp_path, monkeypatch):
             facecam=facecam,
             keep_chat=keep_chat,
             source_credit=source_credit,
+            plan=plan,
         )
 
     monkeypatch.setattr("tools.pipeline.cut_window_with_fallback", fake_cut)
@@ -106,6 +107,8 @@ def test_finish_keep_writes_clip_cover_and_copy(tmp_path, monkeypatch):
             "youtube_description": "Kai Cenat Failed The Train Mission\n#shorts #kaicenat",
             "hashtags": "#kaicenat #gta #shorts #fyp",
             "why": "Stranger-readable fail with an honest 68 second beat.",
+            "youtube_title_alt": "Another angle",
+            "pinned_comment": "Which side are you on?",
         },
         "Train Fail",
         [{"start": 10.2, "end": 11.0, "text": "oh no"}],
@@ -149,7 +152,7 @@ def test_finish_keep_builds_captions_from_transcript_when_empty(tmp_path, monkey
     real_export = edit_mod.export_vertical
 
     def spy_export(
-        src, dest, layout, title, caption_lines, facecam=None, keep_chat=False, source_credit=""
+        src, dest, layout, title, caption_lines, facecam=None, keep_chat=False, source_credit="", plan=None
     ):
         captured["caption_lines"] = list(caption_lines)
         return real_export(
@@ -161,6 +164,7 @@ def test_finish_keep_builds_captions_from_transcript_when_empty(tmp_path, monkey
             facecam=facecam,
             keep_chat=keep_chat,
             source_credit=source_credit,
+            plan=plan,
         )
 
     monkeypatch.setattr("tools.pipeline.cut_window_with_fallback", fake_cut)
@@ -181,6 +185,8 @@ def test_finish_keep_builds_captions_from_transcript_when_empty(tmp_path, monkey
             "youtube_description": "Kai Cenat Failed The Train Mission\n#shorts #kaicenat",
             "hashtags": "#kaicenat #gta #shorts #fyp",
             "why": "Stranger-readable fail with an honest 68 second beat.",
+            "youtube_title_alt": "Another angle",
+            "pinned_comment": "Which side are you on?",
         },
         "Train Fail",
         [],
@@ -211,6 +217,8 @@ def test_finish_keep_rejects_swear_in_youtube_title(tmp_path):
                 "youtube_description": "Kai Cenat Failed The Train Mission\n#shorts #kaicenat",
                 "hashtags": "#kaicenat #gta #shorts #fyp",
                 "why": "Stranger-readable fail with an honest 68 second beat.",
+                "youtube_title_alt": "Another angle",
+                "pinned_comment": "Which side are you on?",
             },
             "Train Fail",
             [],
@@ -243,7 +251,7 @@ def test_finish_keep_retries_medium_when_window_speech_unreadable(tmp_path, monk
     real_export = edit_mod.export_vertical
 
     def spy_export(
-        src, dest, layout, title, caption_lines, facecam=None, keep_chat=False, source_credit=""
+        src, dest, layout, title, caption_lines, facecam=None, keep_chat=False, source_credit="", plan=None
     ):
         captured["caption_lines"] = list(caption_lines)
         return real_export(
@@ -255,6 +263,7 @@ def test_finish_keep_retries_medium_when_window_speech_unreadable(tmp_path, monk
             facecam=facecam,
             keep_chat=keep_chat,
             source_credit=source_credit,
+            plan=plan,
         )
 
     def fake_transcribe(audio_path, model_size="small"):
@@ -292,6 +301,8 @@ def test_finish_keep_retries_medium_when_window_speech_unreadable(tmp_path, monk
             "youtube_description": "Kai Cenat Failed The Train Mission\n#shorts #kaicenat",
             "hashtags": "#kaicenat #gta #shorts #fyp",
             "why": "Stranger-readable fail with an honest 68 second beat.",
+            "youtube_title_alt": "Another angle",
+            "pinned_comment": "Which side are you on?",
         },
         "Train Fail",
         [],
@@ -355,9 +366,9 @@ def test_finish_keep_extracts_clean_cover_from_window_not_burned_clip(tmp_path, 
     from tools import edit as edit_mod
     real_clean = edit_mod.export_clean_frame
 
-    def spy_clean(src, dest, layout, timestamp, facecam=None, keep_chat=False):
+    def spy_clean(src, dest, layout, timestamp, facecam=None, keep_chat=False, plan=None):
         called["src"] = Path(src)
-        return real_clean(src, dest, layout, timestamp, facecam=facecam, keep_chat=keep_chat)
+        return real_clean(src, dest, layout, timestamp, facecam=facecam, keep_chat=keep_chat, plan=plan)
 
     monkeypatch.setattr("tools.pipeline.cut_window_with_fallback", fake_cut)
     monkeypatch.setattr("tools.pipeline.export_clean_frame", spy_clean)
@@ -377,6 +388,8 @@ def test_finish_keep_extracts_clean_cover_from_window_not_burned_clip(tmp_path, 
             "youtube_description": "Stalled elevator run.",
             "hashtags": "#gaming #shorts",
             "why": "Complete escape beat.",
+            "youtube_title_alt": "Another angle",
+            "pinned_comment": "Which side are you on?",
         },
         "DEAD ELEVATOR",
         [{"start": 10.0, "end": 12.0, "text": "OKAY UM"}],
@@ -442,7 +455,7 @@ def test_finish_keep_always_runs_pass2_medium_en_and_reports_coherence_warnings(
         captured["model_size"] = model_size
         captured["language"] = language
         captured["beam_size"] = beam_size
-        captured["initial_prompt"] = initial_prompt
+        captured.setdefault("prompts", []).append(initial_prompt)
         return {
             "language": "en",
             "segments": [{
@@ -474,6 +487,8 @@ def test_finish_keep_always_runs_pass2_medium_en_and_reports_coherence_warnings(
             "youtube_description": "xQc AI chaos #shorts #xqc",
             "hashtags": "#shorts #xqc #ai",
             "why": "Standalone panic beat.",
+            "youtube_title_alt": "Another angle",
+            "pinned_comment": "Which side are you on?",
         },
         "NOT THIS PC",
         [],
@@ -483,6 +498,7 @@ def test_finish_keep_always_runs_pass2_medium_en_and_reports_coherence_warnings(
     assert captured["model_size"] == "medium.en"
     assert captured["language"] == "en"
     assert captured["beam_size"] == 5
-    assert "xQc" in str(captured["initial_prompt"])
+    with_names, without = captured["prompts"]
+    assert "xQc" in with_names and without is None
     assert result["coherence_warnings"]
     assert "42.2s" in result["coherence_warnings"][0]

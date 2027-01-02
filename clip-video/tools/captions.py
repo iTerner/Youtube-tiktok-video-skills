@@ -1,7 +1,7 @@
 import re
 from pathlib import Path
 
-from PIL import ImageFont
+from tools import fonts
 
 _MASKS = (
     (re.compile(r"\bfucking\b", re.I), "F*CKING"),
@@ -20,7 +20,7 @@ AMBER = "&H0029B4F0"
 SCREAM_RED = "&H002020E8"
 SCREAM_WHITE = "&H00FFFFFF"
 INK = "&H00080808"
-CAPTION_FONT = Path(r"C:\Windows\Fonts\impact.ttf")
+CAPTION_FONT = fonts.IMPACT
 CAPTION_SIZE = 88
 HIGHLIGHT_PAD_X = 16
 HIGHLIGHT_PAD_TOP = 14
@@ -213,10 +213,7 @@ def _caption_y(layout: str) -> int:
 
 
 def _caption_font():
-    try:
-        return ImageFont.truetype(str(CAPTION_FONT), CAPTION_SIZE)
-    except Exception:
-        return None
+    return fonts.load(CAPTION_FONT, CAPTION_SIZE)
 
 
 def _word_width(font, token: str) -> float:

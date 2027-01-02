@@ -182,7 +182,7 @@ def test_run_ytdlp_translates_bot_check_without_cookies(monkeypatch, tmp_path):
 
     monkeypatch.setattr("tools.ytdlp.default_cookies_path", lambda: tmp_path / "cookies.txt")
 
-    def fake_run(args, capture_output=True, text=True):
+    def fake_run(args, **kwargs):
         return subprocess.CompletedProcess(
             args,
             1,
@@ -201,7 +201,7 @@ def test_run_ytdlp_translates_bot_check_with_cookies(monkeypatch, tmp_path):
 
     cookies = tmp_path / "cookies.txt"
 
-    def fake_run(args, capture_output=True, text=True):
+    def fake_run(args, **kwargs):
         return subprocess.CompletedProcess(
             args,
             1,
@@ -237,3 +237,39 @@ def test_optional_signals_reuses_meta_json_heatmap(tmp_path):
     payload = json.loads(Path(result["most_replayed"]).read_text(encoding="utf-8"))
     assert payload["heatmap"][0]["start_time"] == 42
     assert not any("-J" in call and "--flat-playlist" not in call for call in calls)
+
+
+def _fake_ytdlp(monkeypatch, *results):
+    import subprocess
+
+    import tools.ytdlp as ytdlp
+
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append(kwargs)
+        code, err = results[len(calls) - 1]
+        return subprocess.CompletedProcess(args, code, stdout="ok", stderr=err)
+
+    monkeypatch.setattr(ytdlp.subprocess, "run", run)
+    monkeypatch.setattr(ytdlp.time, "sleep", lambda s: None)
+    return ytdlp, calls
+
+
+def test_run_ytdlp_tries_again_after_a_temporary_refusal(monkeypatch):
+    ytdlp, calls = _fake_ytdlp(monkeypatch, (1, "ERROR: HTTP Error 403: Forbidden"), (0, ""))
+    assert ytdlp.run_ytdlp(["yt-dlp", "url"]) == "ok"
+    assert len(calls) == 2
+    assert calls[0]["encoding"] == "utf-8"
+
+
+def test_run_ytdlp_stops_at_a_permanent_error_and_shows_it(monkeypatch, capsys):
+    import subprocess
+
+    import pytest
+
+    ytdlp, calls = _fake_ytdlp(monkeypatch, (1, "ERROR: Video unavailable"))
+    with pytest.raises(subprocess.CalledProcessError):
+        ytdlp.run_ytdlp(["yt-dlp", "url"])
+    assert len(calls) == 1
+    assert "Video unavailable" in capsys.readouterr().err

@@ -1,9 +1,20 @@
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 from tools.validate import ClipStop
 from tools.ytdlp import build_ytdlp_cmd, run_ytdlp
+
+SECTION_ATTEMPTS = 3
+# YouTube's VP9 has the most detail at 1080p60. H.264 and AV1 are visibly softer there.
+# "proto" takes the direct file: the same picture as a stream list can take 10 times longer.
+BEST_SOURCE = ("-S", "res:1080,fps:60,vcodec:vp9,proto", "-f", "bv*+ba/b")
+# A window is working media: the export compresses it once more. So keep almost all
+# detail here, and spend no time on a small file.
+WINDOW_CODEC = (
+    "-c:v", "libx264", "-preset", "ultrafast", "-crf", "12", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k",
+)
 
 
 def _default_runner(args, dest=None):
@@ -96,10 +107,8 @@ def window_is_usable(path: Path, start: float, end: float) -> bool:
 def _cut_high_res(high: Path, start: float, end: float, dest: Path) -> None:
     subprocess.check_call(
         [
-            "ffmpeg", "-y", "-i", str(high),
-            "-ss", str(start), "-to", str(end),
-            "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
-            "-c:a", "aac", str(dest),
+            "ffmpeg", "-y", "-ss", str(start), "-to", str(end), "-i", str(high),
+            *WINDOW_CODEC, str(dest),
         ],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -114,8 +123,12 @@ def download_window(url: str, start: float, end: float, dest: Path, runner=None)
         _ytdlp(
             "--download-sections",
             f"*{start}-{end}",
-            "-f",
-            "bv*[height<=1080][fps<=60]+ba/b",
+            # Without this the cut starts at the keyframe before, and every caption is late.
+            "--force-keyframes-at-cuts",
+            "--downloader-args", f"ffmpeg_o:{' '.join(WINDOW_CODEC)}",
+            *BEST_SOURCE,
+            "--merge-output-format",
+            "mp4",
             "-o",
             str(dest),
             url,
@@ -131,20 +144,23 @@ def cut_window_with_fallback(url: str, start: float, end: float, dest: Path, wor
     work_dir = Path(work_dir)
     work_dir.mkdir(parents=True, exist_ok=True)
     runner = runner or _default_runner
-    try:
-        download_window(url, start, end, dest, runner=runner)
-        if window_is_usable(dest, start, end):
-            return dest
-    except ClipStop:
-        raise
-    except Exception:
-        pass
-    if dest.exists():
-        dest.unlink()
+    # YouTube drops a section download now and then. A retry takes seconds, and the
+    # fallback below downloads the full source.
+    for _ in range(SECTION_ATTEMPTS):
+        try:
+            download_window(url, start, end, dest, runner=runner)
+            if window_is_usable(dest, start, end):
+                return dest
+        except ClipStop:
+            raise
+        except Exception as exc:
+            print(f"cut warning: section download failed ({exc})", file=sys.stderr)
+        for leftover in dest.parent.glob(dest.stem + ".*"):
+            leftover.unlink()
     high = work_dir / "source_high.mp4"
     try:
         runner(
-            _ytdlp("-f", "bv*[height<=1080]+ba/bestvideo+bestaudio/best", "-o", str(high), url),
+            _ytdlp(*BEST_SOURCE, "-o", str(high), url),
             dest=high,
         )
         high = _normalize(resolve_download(high), high)
@@ -267,20 +283,31 @@ def concat_segments(
         ";".join(filter_parts)
         + ";"
         + "".join(concat_inputs)
-        + f"concat=n={n}:v=1:a=1[outv][outa]"
+        + f"concat=n={n}:v=1:a=1[joined][outa];[joined]fps={_frame_rate(src)}[outv]"
     )
     subprocess.check_call(
         [
             "ffmpeg", "-y", "-i", str(src),
             "-filter_complex", filter_complex,
             "-map", "[outv]", "-map", "[outa]",
-            "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
-            "-c:a", "aac", str(dest),
+            *WINDOW_CODEC, str(dest),
         ],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
     return dest
+
+
+def _frame_rate(path: Path) -> str:
+    """Frame rate such as "60/1". setpts drops it from ffmpeg 7 on, and a join without
+    it is labeled 25 fps: the framing then follows an editor zoom some frames late."""
+    return subprocess.check_output(
+        [
+            "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate",
+            "-of", "csv=p=0", str(path),
+        ],
+        text=True,
+    ).strip().split(",")[0]
 
 
 def _probe_video_dims(path: Path) -> tuple[int, int]:
@@ -320,13 +347,12 @@ def _concat_segment_files(files: list[Path], dest: Path) -> Path:
         ";".join(filter_parts)
         + ";"
         + "".join(concat_inputs)
-        + f"concat=n={len(files)}:v=1:a=1[outv][outa]"
+        + f"concat=n={len(files)}:v=1:a=1[joined][outa];[joined]fps={_frame_rate(files[0])}[outv]"
     )
     cmd.extend([
         "-filter_complex", filter_complex,
         "-map", "[outv]", "-map", "[outa]",
-        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", str(dest),
+        *WINDOW_CODEC, str(dest),
     ])
     subprocess.check_call(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return dest

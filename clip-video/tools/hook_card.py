@@ -1,27 +1,9 @@
 import re
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
-TEXT_FONTS = (
-    Path(r"C:\Windows\Fonts\segoeuib.ttf"),
-    Path(r"C:\Windows\Fonts\arialbd.ttf"),
-    Path(r"C:\Windows\Fonts\impact.ttf"),
-)
-DISPLAY_FONTS = (
-    Path(r"C:\Windows\Fonts\seguibl.ttf"),
-    Path(r"C:\Windows\Fonts\ariblk.ttf"),
-    Path(r"C:\Windows\Fonts\segoeuib.ttf"),
-    Path(r"C:\Windows\Fonts\arialbd.ttf"),
-    Path(r"C:\Windows\Fonts\impact.ttf"),
-)
-EMPHASIS_FONTS = (
-    Path(r"C:\Windows\Fonts\impact.ttf"),
-    Path(r"C:\Windows\Fonts\ariblk.ttf"),
-    Path(r"C:\Windows\Fonts\seguibl.ttf"),
-    Path(r"C:\Windows\Fonts\segoeuib.ttf"),
-)
-EMOJI_FONT = Path(r"C:\Windows\Fonts\seguiemj.ttf")
+from tools import fonts
 
 _ABSURD_IMPACT_WORDS = frozenset({
     "panicked", "panic", "melt", "melted", "hijacked", "cooked", "crashed",
@@ -45,35 +27,6 @@ _EMOJI_RUN_RE = re.compile(
     r"(?:[\uFE0F\U0001F3FB-\U0001F3FF])*)*)"
     r"+)"
 )
-
-
-def _load_font_from(candidates: tuple[Path, ...], size: int):
-    for candidate in candidates:
-        if candidate.exists():
-            try:
-                return ImageFont.truetype(str(candidate), size)
-            except Exception:
-                continue
-    return ImageFont.load_default()
-
-
-def _load_text_font(size: int, style: str = "classic"):
-    if style == "absurd":
-        return _load_font_from(DISPLAY_FONTS, size)
-    return _load_font_from(TEXT_FONTS, size)
-
-
-def _load_emphasis_font(size: int):
-    return _load_font_from(EMPHASIS_FONTS, size)
-
-
-def _load_emoji_font(size: int):
-    if EMOJI_FONT.exists():
-        try:
-            return ImageFont.truetype(str(EMOJI_FONT), size)
-        except Exception:
-            pass
-    return None
 
 
 def split_emoji_runs(text: str) -> list[tuple[str, bool]]:
@@ -115,52 +68,49 @@ def _parse_word_emphasis(word: str, style: str) -> tuple[str, bool]:
     return raw, False
 
 
-def _run_width(segment: str, is_emoji: bool, text_font, emoji_font) -> float:
-    font = emoji_font if (is_emoji and emoji_font is not None) else text_font
-    try:
-        return float(font.getlength(segment))
-    except Exception:
-        box = font.getbbox(segment)
-        return float(max(0, box[2] - box[0]))
+def _run_width(segment: str, is_emoji: bool, text_font, emoji_size: int) -> float:
+    if is_emoji:
+        return float(fonts.emoji_image(segment, emoji_size).width)
+    return float(text_font.getlength(segment))
 
 
-def _measure_token(word: str, text_font, emph_font, emoji_font, style: str) -> float:
+def _measure_token(word: str, text_font, emph_font, emoji_size, style: str) -> float:
     clean, is_emph = _parse_word_emphasis(word, style)
     active_font = emph_font if (is_emph and emph_font is not None) else text_font
     return sum(
-        _run_width(seg, is_emj, active_font, emoji_font)
+        _run_width(seg, is_emj, active_font, emoji_size)
         for seg, is_emj in split_emoji_runs(clean)
     )
 
 
-def _measure_line(line: str, text_font, emoji_font, emph_font=None, style: str = "classic") -> float:
+def _measure_line(line: str, text_font, emoji_size, emph_font=None, style: str = "classic") -> float:
     if style != "absurd" or emph_font is None:
         cleaned_line = " ".join(_parse_word_emphasis(w, "classic")[0] for w in str(line or "").split())
         return sum(
-            _run_width(seg, is_emj, text_font, emoji_font)
+            _run_width(seg, is_emj, text_font, emoji_size)
             for seg, is_emj in split_emoji_runs(cleaned_line)
         )
     words = str(line or "").split()
     if not words:
         return 0.0
-    space_w = _run_width(" ", False, text_font, emoji_font)
+    space_w = _run_width(" ", False, text_font, emoji_size)
     total = 0.0
     for idx, word in enumerate(words):
         if idx > 0:
             total += space_w
-        total += _measure_token(word, text_font, emph_font, emoji_font, style)
+        total += _measure_token(word, text_font, emph_font, emoji_size, style)
     return total
 
 
 def _split_oversized_word(
     word: str,
     text_font,
-    emoji_font,
+    emoji_size,
     max_text_width: int,
     emph_font=None,
     style: str = "classic",
 ) -> list[str]:
-    if _measure_line(word, text_font, emoji_font, emph_font=emph_font, style=style) <= max_text_width:
+    if _measure_line(word, text_font, emoji_size, emph_font=emph_font, style=style) <= max_text_width:
         return [word]
     clean, _ = _parse_word_emphasis(word, style)
     units: list[str] = []
@@ -173,7 +123,7 @@ def _split_oversized_word(
     cur = ""
     for unit in units:
         cand = cur + unit
-        if cur and _measure_line(cand, text_font, emoji_font, emph_font=emph_font, style="classic") > max_text_width:
+        if cur and _measure_line(cand, text_font, emoji_size, emph_font=emph_font, style="classic") > max_text_width:
             parts.append(cur)
             cur = unit
         else:
@@ -186,7 +136,7 @@ def _split_oversized_word(
 def wrap_hook_lines(
     text: str,
     text_font,
-    emoji_font,
+    emoji_size,
     max_text_width: int,
     emph_font=None,
     style: str = "classic",
@@ -198,14 +148,14 @@ def wrap_hook_lines(
     for word in words:
         expanded.extend(
             _split_oversized_word(
-                word, text_font, emoji_font, max_text_width, emph_font=emph_font, style=style
+                word, text_font, emoji_size, max_text_width, emph_font=emph_font, style=style
             )
         )
     lines: list[str] = []
     current = expanded[0]
     for word in expanded[1:]:
         candidate = f"{current} {word}"
-        if _measure_line(candidate, text_font, emoji_font, emph_font=emph_font, style=style) <= max_text_width:
+        if _measure_line(candidate, text_font, emoji_size, emph_font=emph_font, style=style) <= max_text_width:
             current = candidate
         else:
             lines.append(current)
@@ -230,7 +180,9 @@ def render_hook_card(
     emphasis on power/ALL-CAPS/*starred* words, larger color emojis, and a subtle playful tilt.
     ``style="classic"`` renders a clean uniform bold sans-serif pill.
     """
-    clean = " ".join(str(text or "").strip().split())
+    # "*full access*" emphasizes both words: every word gets its own stars.
+    text = re.sub(r"\*([^*]+)\*", lambda m: " ".join(f"*{w}*" for w in m[1].split()), str(text or ""))
+    clean = " ".join(text.split())
     if not clean:
         raise ValueError("Hook title text cannot be empty.")
     eff_style = "classic" if str(style or "").lower() == "classic" else "absurd"
@@ -242,26 +194,25 @@ def render_hook_card(
     inner_max = max(200, int(max_width) - 2 * pad_x)
 
     def _build_fonts(sz: int):
-        tf = _load_text_font(sz, style=eff_style)
-        ef = _load_emphasis_font(int(round(sz * 1.32))) if eff_style == "absurd" else tf
-        emj_sz = int(round(sz * 1.15)) if eff_style == "absurd" else sz
-        emj = _load_emoji_font(emj_sz)
-        return tf, ef, emj
+        absurd = eff_style == "absurd"
+        text = fonts.load(fonts.BLACK if absurd else fonts.BOLD, sz)
+        emphasis = fonts.load(fonts.IMPACT, round(sz * 1.32)) if absurd else text
+        return text, emphasis, round(sz * (1.15 if absurd else 1.0))
 
-    text_font, emph_font, emoji_font = _build_fonts(size)
-    lines = wrap_hook_lines(clean, text_font, emoji_font, inner_max, emph_font=emph_font, style=eff_style)
+    text_font, emph_font, emoji_size = _build_fonts(size)
+    lines = wrap_hook_lines(clean, text_font, emoji_size, inner_max, emph_font=emph_font, style=eff_style)
     line_widths = [
-        _measure_line(line, text_font, emoji_font, emph_font=emph_font, style=eff_style)
+        _measure_line(line, text_font, emoji_size, emph_font=emph_font, style=eff_style)
         for line in lines
     ]
 
     # Shrink font only if text wraps beyond 3 lines or any line still exceeds inner_max
     while (len(lines) > 3 or (line_widths and max(line_widths) > inner_max)) and size > 32:
         size -= 4
-        text_font, emph_font, emoji_font = _build_fonts(size)
-        lines = wrap_hook_lines(clean, text_font, emoji_font, inner_max, emph_font=emph_font, style=eff_style)
+        text_font, emph_font, emoji_size = _build_fonts(size)
+        lines = wrap_hook_lines(clean, text_font, emoji_size, inner_max, emph_font=emph_font, style=eff_style)
         line_widths = [
-            _measure_line(line, text_font, emoji_font, emph_font=emph_font, style=eff_style)
+            _measure_line(line, text_font, emoji_size, emph_font=emph_font, style=eff_style)
             for line in lines
         ]
 
@@ -315,7 +266,7 @@ def render_hook_card(
             )
 
     # Pass 2: draw bold dark text, mixed-scale crimson emphasis words & native color emojis
-    space_w = _run_width(" ", False, text_font, emoji_font)
+    space_w = _run_width(" ", False, text_font, emoji_size)
     for idx, (line, lw) in enumerate(zip(lines, line_widths)):
         _, py0, _, _ = pill_rects[idx]
         x_cursor = (canvas_w - lw) / 2.0
@@ -330,35 +281,21 @@ def render_hook_card(
                 ink = _EMPHASIS_INK if is_emph else _NORMAL_INK
                 word_y = (py0 + pad_y - int(round(size * 0.06))) if is_emph else base_text_y
                 for seg, is_emj in split_emoji_runs(tok):
-                    if is_emj and emoji_font is not None:
-                        try:
-                            draw.text(
-                                (x_cursor, base_text_y + int(round(size * 0.04))),
-                                seg,
-                                font=emoji_font,
-                                embedded_color=True,
-                            )
-                        except Exception:
-                            draw.text((x_cursor, word_y), seg, font=active_font, fill=ink)
+                    if is_emj:
+                        glyph = fonts.emoji_image(seg, emoji_size)
+                        img.alpha_composite(glyph, (round(x_cursor), round(py0 + (pill_h - glyph.height) / 2)))
                     else:
                         draw.text((x_cursor, word_y), seg, font=active_font, fill=ink)
-                    x_cursor += _run_width(seg, is_emj, active_font, emoji_font)
+                    x_cursor += _run_width(seg, is_emj, active_font, emoji_size)
         else:
             cleaned_line = " ".join(_parse_word_emphasis(w, "classic")[0] for w in line.split())
             for seg, is_emj in split_emoji_runs(cleaned_line):
-                if is_emj and emoji_font is not None:
-                    try:
-                        draw.text(
-                            (x_cursor, base_text_y + int(round(size * 0.08))),
-                            seg,
-                            font=emoji_font,
-                            embedded_color=True,
-                        )
-                    except Exception:
-                        draw.text((x_cursor, base_text_y), seg, font=text_font, fill=_NORMAL_INK)
+                if is_emj:
+                    glyph = fonts.emoji_image(seg, emoji_size)
+                    img.alpha_composite(glyph, (round(x_cursor), round(py0 + (pill_h - glyph.height) / 2)))
                 else:
                     draw.text((x_cursor, base_text_y), seg, font=text_font, fill=_NORMAL_INK)
-                x_cursor += _run_width(seg, is_emj, text_font, emoji_font)
+                x_cursor += _run_width(seg, is_emj, text_font, emoji_size)
 
     # Subtle playful tilt in absurd mode when rotated dimensions remain comfortably inside bounds
     if eff_style == "absurd" and len(lines) >= 1:

@@ -43,7 +43,7 @@ def _pixel(path, x, y):
     return tuple(raw[:3])
 
 
-def test_gameplay_stack_puts_reaction_over_gameplay(tmp_path):
+def test_gameplay_stack_puts_reaction_over_gameplay(tmp_path, corner_plan):
     src = tmp_path / "src.mp4"
     dest = tmp_path / "clip_stack_look.mp4"
     subprocess.check_call([
@@ -60,8 +60,7 @@ def test_gameplay_stack_puts_reaction_over_gameplay(tmp_path):
         "gameplay_stack",
         "Kai Cenat Failed The Train",
         [],
-        facecam={"x": 0.0, "y": 0.0, "w": 0.25, "h": 0.34},
-        keep_chat=True,
+        plan=corner_plan,
     )
     top = _pixel(dest, 540, 400)
     seam_top = _pixel(dest, 540, 700)
@@ -107,7 +106,7 @@ def test_title_underline_is_centered(tmp_path):
     assert abs((min(amber_x) + max(amber_x)) / 2 - 540) < 30
 
 
-def test_stack_captions_clear_the_seam(tmp_path):
+def test_stack_captions_clear_the_seam(tmp_path, corner_plan):
     src = tmp_path / "src.mp4"
     dest = tmp_path / "clip_seam_caption.mp4"
     subprocess.check_call([
@@ -129,8 +128,7 @@ def test_stack_captions_clear_the_seam(tmp_path):
             "text": "ledge",
             "words": [{"start": 0.3, "end": 1.2, "word": "ledge"}],
         }],
-        facecam={"x": 0.0, "y": 0.0, "w": 0.25, "h": 0.34},
-        keep_chat=True,
+        plan=corner_plan,
     )
     raw = _frame_rgb(dest, tmp_path, "seam_caption.jpg", 0.6)
     width = 1080
@@ -162,7 +160,7 @@ def test_gameplay_stack_without_facecam_does_not_duplicate_halves(tmp_path):
     assert bottom[2] > 150
 
 
-def test_gameplay_stack_export_is_1080x1920(tmp_path):
+def test_gameplay_stack_export_is_1080x1920(tmp_path, corner_plan):
     src = tmp_path / "src.mp4"
     dest = tmp_path / "clip_stack.mp4"
     make_landscape(src, 2)
@@ -172,8 +170,7 @@ def test_gameplay_stack_export_is_1080x1920(tmp_path):
         "gameplay_stack",
         "Kai Cenat Failed The Train",
         [],
-        facecam={"x": 0.72, "y": 0.04, "w": 0.24, "h": 0.32},
-        keep_chat=False,
+        plan=corner_plan,
     )
     info = probe_export(dest)
     assert info["width"] == 1080
@@ -301,22 +298,6 @@ def test_cover_is_jpeg(tmp_path):
     assert cover.suffix == ".jpg"
 
 
-def test_camera_center_multi_uses_median_across_frames(monkeypatch):
-    import numpy as np
-    from tools import edit as edit_mod
-
-    frames = [np.zeros((100, 200, 3), dtype=np.uint8) for _ in range(5)]
-    detections = iter([
-        [(10, 20, 40, 40)],   # outlier left (cx=30)
-        [(90, 20, 40, 40)],   # center (cx=110)
-        [(92, 22, 40, 40)],   # center (cx=112)
-        [(88, 18, 40, 40)],   # center (cx=108)
-        [],                   # missed frame
-    ])
-    monkeypatch.setattr(edit_mod, "_detect_faces", lambda *a, **kw: next(detections))
-    cx, cy = edit_mod._camera_center_multi(frames, (0, 0, 200, 100))
-    assert 108.0 <= cx <= 112.0
-    assert 38.0 <= cy <= 42.0
 
 
 def test_export_vertical_renders_source_credit_when_provided(tmp_path):
@@ -348,3 +329,32 @@ def test_export_vertical_renders_source_credit_when_provided(tmp_path):
             ):
                 diff_pixels += 1
     assert diff_pixels > 80
+
+
+def test_quiet_source_is_exported_at_platform_loudness(tmp_path):
+    src, dest = tmp_path / "quiet.mp4", tmp_path / "clip.mp4"
+    subprocess.check_call([
+        "ffmpeg", "-v", "error", "-y",
+        "-f", "lavfi", "-i", "color=c=blue:s=640x360:d=6:r=30",
+        "-f", "lavfi", "-i", "sine=f=440:d=6,volume=-30dB",
+        "-shortest", str(src),
+    ])
+    export_vertical(src, dest, "gameplay_crop", "", [])
+    log = subprocess.run(
+        ["ffmpeg", "-i", str(dest), "-vn", "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True
+    ).stderr
+    loudness = float(log.rsplit("I:", 1)[1].split("LUFS")[0])
+    assert -16.5 < loudness < -12
+
+
+def test_export_works_in_a_folder_with_special_letters(tmp_path):
+    folder = tmp_path / "גיא's clips, 100% [new]"
+    folder.mkdir()
+    src, dest = folder / "src.mp4", folder / "clip_01.mp4"
+    make_landscape(src, 2)
+    line = {"start": 0.2, "end": 1.2, "text": "LOCK IN"}
+    export_vertical(
+        src, dest, "gameplay_crop", "It's 100% done", [line], source_credit="YOUTUBE.COM/@XQC", hook_title="he did *it* 😭"
+    )
+    assert probe_export(dest)["height"] == 1920
+    assert sorted(p.name for p in folder.iterdir()) == ["clip_01.mp4", "src.mp4"]

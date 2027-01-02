@@ -53,3 +53,22 @@ def test_finish_without_kept_count_fails():
     assert "Pass --kept-count." in (result.stderr + result.stdout)
     assert "runtime:" in result.stderr
 
+
+
+def test_output_with_hebrew_letters_goes_through_an_old_windows_pipe(tmp_path):
+    import os
+
+    output = tmp_path / "גיא"
+    work = tmp_path / "work"
+    work.mkdir()
+    done = subprocess.run(
+        [
+            sys.executable, str(Path(__file__).resolve().parents[1] / "tools" / "run.py"),
+            "--url", "https://youtu.be/dQw4w9WgXcQ", "--stage", "finish",
+            "--work", str(work), "--output", str(output), "--kept-count", "0",
+        ],
+        capture_output=True,
+        env={**os.environ, "PYTHONIOENCODING": "cp1252"},
+    )
+    assert done.returncode == 0, done.stderr.decode("utf-8", "replace")
+    assert "גיא" in done.stdout.decode("utf-8")

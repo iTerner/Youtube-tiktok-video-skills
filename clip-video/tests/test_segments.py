@@ -175,6 +175,8 @@ def test_finish_keep_supports_multi_segment_and_hook_title(tmp_path, monkeypatch
             "youtube_description": "xQc tries voice-prompting AI live on stream.\n#shorts #xqc #ai",
             "hashtags": "#xqc #ai #vibecoding #shorts",
             "why": "Excised mid-clip TTS troll interruption for one clean arc.",
+            "youtube_title_alt": "Another angle",
+            "pinned_comment": "Which side are you on?",
         },
         "AI RAGE",
         [],
@@ -240,3 +242,15 @@ def test_cut_segments_with_fallback_long_span_normalizes_mixed_streams(tmp_path,
     assert info["width"] == 640
     assert info["height"] == 360
     assert abs(info["duration"] - 4.5) < 0.3
+
+
+def test_join_keeps_the_frame_rate(tmp_path):
+    from tools.cut import _frame_rate, concat_segments
+
+    source = tmp_path / "source.mp4"
+    subprocess.check_call([
+        "ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x180:d=6:r=60",
+        "-f", "lavfi", "-i", "sine=d=6", "-shortest", str(source),
+    ])
+    joined = concat_segments(source, [(0.0, 2.0), (3.0, 5.0)], tmp_path / "joined.mp4")
+    assert _frame_rate(joined) == "60/1"

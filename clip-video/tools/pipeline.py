@@ -3,6 +3,7 @@ import json
 import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from tools.audio_energy import audio_peaks, detect_audio_silences
@@ -12,23 +13,21 @@ from tools.captions import (
     caption_lines_for_window,
     remap_captions_for_segments,
 )
-from tools.copycheck import public_text_has_swear, validate_viral_copy, youtube_title_ok
+from tools.copycheck import copy_errors, validate_viral_copy
 from tools.cover import write_cover
 from tools.cut import cut_segments_with_fallback, cut_window_with_fallback, parse_segments
-from tools.edit import _video_duration, export_clean_frame, export_vertical
+from tools.edit import _video_duration, export_clean_frame, export_vertical, resolve_layout
+from tools.framing import audit_clip, build_plan
 from tools.judge import prefill_window, validate_segment_coherence
 from tools.layout import (
-    analyze_clip_layout,
-    audit_clip_framing,
     chat_box_readable,
     choose_layout,
     detect_facecam,
-    detect_overlay_from_video,
 )
 from tools.package import cleanup_work, publish_analysis, write_clip_txt, write_zero_clip_run
 from tools.run import prepare_run
 from tools.scan import run_scan
-from tools.transcript import build_initial_prompt, needs_medium_retry, transcribe_audio
+from tools.transcript import build_initial_prompt, fill_gaps, needs_medium_retry, transcribe_audio
 
 
 def _load_json(path: Path):
@@ -202,20 +201,28 @@ def _pass2_window_transcript(
     audio_path = work_dir / f"window_{index:02d}.wav"
     try:
         _extract_window_audio(window, audio_path)
-        prompt = build_initial_prompt(meta_dict)
-        result = _call_transcribe(
-            audio_path,
-            model_size="medium.en",
-            language="en",
-            beam_size=5,
-            vad_filter=True,
-            condition_on_previous_text=False,
-            initial_prompt=prompt,
-        )
-        if isinstance(result, dict) and (result.get("segments") or []):
+        # No silence filter: it removes speech that has game sound under it. The prompt
+        # gives correct names but hides some lines, so a pass without it fills the gaps.
+        passes = [
+            _call_transcribe(
+                audio_path,
+                model_size="medium.en",
+                language="en",
+                beam_size=5,
+                vad_filter=False,
+                condition_on_previous_text=False,
+                initial_prompt=prompt,
+            )
+            for prompt in (build_initial_prompt(meta_dict), None)
+        ]
+        result = fill_gaps(*passes)
+        if result["segments"]:
             return result
     except Exception as exc:
-        print(f"pass-2 STT warning: medium.en failed ({exc}); falling back to Pass-1 transcript.", file=sys.stderr)
+        print(
+            f"pass-2 STT warning: speech recognition failed ({exc}); falling back to Pass-1 transcript.",
+            file=sys.stderr,
+        )
     return None
 
 
@@ -240,26 +247,11 @@ def _medium_window_transcript(work_dir: Path, window: Path, index: int, start: f
     return _offset_transcript(medium, start)
 
 
-def _check_copy_fields(copy_fields, cover_words, title, hook_title="") -> None:
-    fields = copy_fields if isinstance(copy_fields, dict) else {}
-    required = ("tiktok_caption", "youtube_title", "youtube_description", "hashtags", "why")
-    for key in required:
-        if key not in fields:
-            raise ValueError(f"Missing copy field: {key}")
-    youtube_title = str(fields.get("youtube_title") or "")
-    if not youtube_title_ok(youtube_title):
-        raise ValueError("YouTube title is not allowed.")
-    public_texts = (
-        str(title or ""),
-        str(hook_title or ""),
-        youtube_title,
-        str(fields.get("tiktok_caption") or ""),
-        str(fields.get("youtube_description") or ""),
-        str(fields.get("hashtags") or ""),
-        str(cover_words or ""),
-    )
-    if any(public_text_has_swear(text) for text in public_texts):
-        raise ValueError("Public copy must stay free of swears.")
+def _source_link(url: str, start: float) -> str:
+    """Link to the moment in the source."""
+    if "youtube.com" in url or "youtu.be" in url:
+        return f"{url}{'&' if '?' in url else '?'}t={int(start)}s"
+    return f"{url} at {int(start)}s"
 
 
 def _find_work_audio(work_dir: Path) -> Path | None:
@@ -343,6 +335,16 @@ def start_run(url: str, override: str | None = None) -> dict:
     return result
 
 
+def _choose_framing(window: Path, layout: str, src_type: str):
+    plan = None
+    if not layout:
+        layout = choose_layout(src_type, has_facecam=True)
+        if layout == "gameplay_stack":
+            plan = build_plan(window)
+            layout = choose_layout(src_type, plan.is_split)
+    return resolve_layout(window, layout, plan)
+
+
 def finish_keep(
     work_dir,
     output_dir,
@@ -374,7 +376,8 @@ def finish_keep(
             raise ValueError("Provide --start and --end, or --segments.")
         start = float(start)
         end = float(end)
-    _check_copy_fields(copy_fields, cover_words, title, hook_title=hook_title)
+    if errors := copy_errors(copy_fields, cover_words=cover_words, title=title, hook_title=hook_title):
+        raise ValueError(" ".join(errors))
     copy_warnings = validate_viral_copy(copy_fields, hook_title=hook_title)
     coherence_warnings = validate_segment_coherence(parsed_segments)
 
@@ -395,21 +398,11 @@ def finish_keep(
     meta = _load_json(work_dir / "meta.json")
     meta_dict = meta if isinstance(meta, dict) else {}
     src_type = _source_type(meta_dict)
-    clip_layout = analyze_clip_layout(window, source_type=src_type)
-    overlay = clip_layout.get("base_overlay")
-    facecam_timeline = clip_layout.get("segments") or None
-    face = detect_facecam(detect_frame)
-    keep_chat = chat_box_readable(detect_frame)
-    if not layout:
-        layout = choose_layout(src_type, bool(overlay))
-    if layout == "gameplay_stack" and not overlay:
-        print(
-            f"layout warning: no facecam detected anywhere in {window.name}; "
-            "downgrading gameplay_stack -> gameplay_crop",
-            file=sys.stderr,
-        )
-        layout = "gameplay_crop"
-    facecam = overlay if layout == "gameplay_stack" else face
+    with ThreadPoolExecutor() as pool:
+        speech_job = None if caption_lines else pool.submit(_pass2_window_transcript, work_dir, window, index, meta_dict)
+        layout, plan = _choose_framing(window, layout, src_type)
+        facecam = detect_facecam(detect_frame)
+        keep_chat = chat_box_readable(detect_frame)
 
     if caption_lines:
         if is_multi:
@@ -417,7 +410,7 @@ def finish_keep(
         else:
             lines = _clip_local_captions(list(caption_lines), start)
     else:
-        pass2_transcript = _pass2_window_transcript(work_dir, window, index, meta_dict=meta_dict)
+        pass2_transcript = speech_job.result()
         if isinstance(pass2_transcript, dict) and (pass2_transcript.get("segments") or []):
             lines = caption_lines_for_window(pass2_transcript, 0.0, max(total_dur, effective_dur))
         elif is_multi:
@@ -439,6 +432,7 @@ def finish_keep(
         "facecam": facecam,
         "keep_chat": keep_chat,
         "source_credit": source_credit,
+        "plan": plan,
     }
     if str(hook_title or "").strip():
         export_kwargs["hook_title"] = str(hook_title).strip()
@@ -448,13 +442,6 @@ def finish_keep(
     cleaned_red = [str(p or "").strip() for p in (red_phrases or []) if str(p or "").strip()]
     if cleaned_red:
         export_kwargs["red_phrases"] = cleaned_red[:3]
-    export_params = inspect.signature(export_vertical).parameters
-    accepts_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in export_params.values())
-    if layout == "gameplay_stack" and facecam_timeline:
-        if "facecam_timeline" in export_params or accepts_var_kw:
-            export_kwargs["facecam_timeline"] = facecam_timeline
-    if "clip_layout" in export_params or accepts_var_kw:
-        export_kwargs["clip_layout"] = clip_layout
     export_vertical(
         window,
         clip_path,
@@ -465,20 +452,14 @@ def finish_keep(
     )
 
     cover_frame = work_dir / f"cover_frame_{index:02d}.jpg"
-    clean_params = inspect.signature(export_clean_frame).parameters
-    clean_accepts_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in clean_params.values())
-    clean_kwargs = {"facecam": facecam, "keep_chat": keep_chat}
-    if "clip_layout" in clean_params or clean_accepts_kw:
-        clean_kwargs["clip_layout"] = clip_layout
-    export_clean_frame(window, cover_frame, layout, mid, **clean_kwargs)
+    export_clean_frame(window, cover_frame, layout, mid, facecam=facecam, keep_chat=keep_chat, plan=plan)
     cover_path = output_dir / f"clip_{index:02d}.jpg"
     write_cover(cover_frame, cover_path, cover_words)
 
     txt_path = output_dir / f"clip_{index:02d}.txt"
-    write_clip_txt(txt_path, copy_fields)
+    write_clip_txt(txt_path, copy_fields, source=_source_link(url, start))
 
-    audit = audit_clip_framing(clip_path, clip_layout=clip_layout)
-    framing_warnings = list(audit.get("warnings") or [])
+    framing_warnings = audit_clip(clip_path, plan) if plan else []
     return {
         "clip": clip_path,
         "cover": cover_path,

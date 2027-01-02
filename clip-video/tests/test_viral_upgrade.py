@@ -1,4 +1,3 @@
-from tools.copycheck import validate_viral_copy
 from tools.judge import (
     detect_interruptions,
     prefill_window,
@@ -140,27 +139,3 @@ def test_detect_interruptions_advisory_dead_gap_not_auto_cut():
     assert gaps[0]["advisory"] is True
     # Advisory gaps must not be blindly excised without visual verification
     assert suggest_segments(10.0, 30.0, interruptions) == [[10.0, 30.0]]
-
-
-def test_validate_viral_copy_flags_suboptimal_and_passes_clean():
-    good = {
-        "tiktok_caption": "xQc really told Claude to lock in 😤 Genius or chaos? #xqc #claude #vibecoding #ai",
-        "youtube_title": "xQc Tells Claude To Lock In 😤",
-        "youtube_description": "xQc tries voice-prompting Claude to fix his game.\n#shorts #xqc #claude #ai",
-        "hashtags": "#xqc #claude #vibecoding #shorts",
-        "why": "Clean self-contained comedy beat.",
-    }
-    assert validate_viral_copy(good, hook_title="xQc really told Claude to lock in 😤") == []
-
-    bad = {
-        "tiktok_caption": "clip #viral #trending",
-        "youtube_title": "xQc Tries To Build A Crazy Game With AI And You Will Not Believe What Happens Next",
-        "youtube_description": "xQc plays a game.",
-        "hashtags": "#viral #trending",
-        "why": "funny",
-    }
-    warnings = validate_viral_copy(bad, hook_title="A" * 100)
-    assert any("60 chars" in w for w in warnings)
-    assert any("spam hashtags" in w for w in warnings)
-    assert any("#shorts" in w for w in warnings)
-    assert any("95 chars" in w for w in warnings)

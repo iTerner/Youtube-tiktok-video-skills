@@ -17,28 +17,6 @@ def sample_frames(video_path: Path, dest_dir: Path, fps: float = 1.0) -> list[Pa
     return sorted(dest_dir.glob("frame_*.jpg"))
 
 
-def sample_peak_frames(video_path: Path, dest_dir: Path, peaks: list[float]) -> list[Path]:
-    dest_dir = Path(dest_dir)
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    written = []
-    for index, peak in enumerate(peaks):
-        dest = dest_dir / f"peak_{index:04d}.jpg"
-        try:
-            subprocess.check_call(
-                [
-                    "ffmpeg", "-y", "-ss", str(max(0.0, float(peak))), "-i", str(video_path),
-                    "-frames:v", "1", str(dest),
-                ],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-        except (subprocess.CalledProcessError, TypeError, ValueError):
-            continue
-        if dest.exists():
-            written.append(dest)
-    return written
-
-
 def frame_signals(frame_paths: list[Path]) -> list[dict]:
     signals = []
     prev = None

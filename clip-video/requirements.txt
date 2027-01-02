@@ -1,6 +1,7 @@
 # Core Python dependencies for clip-video
 yt-dlp>=2026.1.1
 faster-whisper>=1.1.0
+av<17  # newer versions break faster-whisper 1.2: open() has no metadata_errors
 ctranslate2>=4.5.0
 numpy>=1.26.0
 opencv-python>=4.9.0

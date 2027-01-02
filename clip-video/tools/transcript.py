@@ -164,6 +164,8 @@ def cuda_available() -> bool:
 
 
 def whisper_runtime() -> tuple[str, str]:
+    # Not "mps": the Apple graphics mode of ctranslate2 4.9 is experimental. It is two times
+    # faster, but it lost the punchline of a test clip that the processor heard.
     if cuda_available():
         return "cuda", "float16"
     return "cpu", "int8"
@@ -207,6 +209,17 @@ def _load_whisper_model(model_size: str, cpu_threads: int | None = None):
     return model
 
 
+def _is_invented(segment) -> bool:
+    """True for text that Whisper made up in silence, music or game sound."""
+    # "You", "Bye.": unlikely speech with low confidence.
+    if getattr(segment, "no_speech_prob", 0.0) > 0.6 and getattr(segment, "avg_logprob", 0.0) < -0.7:
+        return True
+    # Whole sentences that nobody said get no time of their own: many words at one moment.
+    words = getattr(segment, "words", None) or []
+    instant = sum(float(word.end) - float(word.start) < 0.03 for word in words)
+    return len(words) >= 4 and instant / len(words) > 0.3
+
+
 def transcribe_audio(
     audio_path: Path,
     model_size: str = "small",
@@ -245,6 +258,8 @@ def transcribe_audio(
     segments, info = model.transcribe(str(audio_path), word_timestamps=True, **filtered)
     packed = []
     for segment in segments:
+        if _is_invented(segment):
+            continue
         words = []
         for word in getattr(segment, "words", None) or []:
             words.append({
@@ -281,3 +296,25 @@ def transcript_signals(transcript: dict) -> list[dict]:
 def needs_medium_retry(text: str) -> bool:
     letters = sum(1 for ch in str(text or "").strip() if ch.isalpha())
     return letters < 3
+
+
+def fill_gaps(base: dict, other: dict, min_gap_s: float = 1.2) -> dict:
+    """``base`` plus the speech of ``other`` in every stretch where ``base`` has no words.
+
+    Over game sound one pass often misses a spoken line that another pass hears.
+    """
+    base_words = [word for segment in base["segments"] for word in segment["words"]]
+    edges = [0.0, *(edge for word in base_words for edge in (word["start"], word["end"])), float("inf")]
+    gaps = [(a, b) for a, b in zip(edges[::2], edges[1::2]) if b - a >= min_gap_s]
+    filled = list(base["segments"])
+    for segment in other["segments"]:
+        for start, end in gaps:
+            words = [w for w in segment["words"] if start <= w["start"] and w["end"] <= end + 0.1]
+            if words:
+                filled.append({
+                    "start": words[0]["start"],
+                    "end": words[-1]["end"],
+                    "text": " ".join(w["word"] for w in words),
+                    "words": words,
+                })
+    return {**base, "segments": sorted(filled, key=lambda segment: segment["start"])}

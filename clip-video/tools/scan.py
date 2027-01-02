@@ -1,10 +1,11 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from tools.audio_energy import audio_peaks
 from tools.candidates import merge_candidates, skim_gaps
 from tools.chat_signals import chat_peaks
-from tools.frames import frame_signals, sample_frames, sample_peak_frames
+from tools.frames import frame_signals, sample_frames
 from tools.review import clip_signals, marker_signals, replay_signals, write_review_pack
 from tools.transcript import (
     build_initial_prompt,
@@ -119,6 +120,27 @@ def write_transcript_map(
     return out
 
 
+def transcribe_source(work_dir: Path) -> dict:
+    """Speech of the full video. A finished transcript is used again: this is the longest step."""
+    saved = work_dir / "transcript.json"
+    if saved.exists():
+        return _load_json(saved)
+    audio = _find_audio(work_dir)
+    prompt = build_initial_prompt(_load_json(work_dir / "meta.json") or {})
+    options = {"vad_filter": True, "condition_on_previous_text": False, "initial_prompt": prompt}
+    transcript = transcribe_audio(audio, model_size="small", beam_size=2, **options)
+    if needs_medium_retry(_transcript_text(transcript)):
+        transcript = transcribe_audio(audio, model_size="medium", beam_size=5, **options)
+    language_or_stop(transcript)
+    saved.write_text(json.dumps(transcript, indent=2), encoding="utf-8")
+    return transcript
+
+
+def _frame_scan(proxy: Path, dest: Path) -> tuple[int, list[dict]]:
+    frames = sample_frames(proxy, dest, fps=1.0)
+    return len(frames), frame_signals(frames)
+
+
 def run_scan(work_dir: Path) -> Path:
     work_dir = Path(work_dir)
     audio = _find_audio(work_dir)
@@ -126,12 +148,12 @@ def run_scan(work_dir: Path) -> Path:
     signals: list[dict] = []
     duration = 0.0
     transcript: dict | None = None
+    speech_signals: list[dict] = []
 
-    if proxy.exists():
-        frames = sample_frames(proxy, work_dir / "frames", fps=1.0)
-        if frames:
-            duration = max(duration, float(len(frames)))
-        signals.extend(frame_signals(frames))
+    # Picture and loudness do not need the speech, so they run while it is transcribed.
+    pool = ThreadPoolExecutor()
+    frame_job = pool.submit(_frame_scan, proxy, work_dir / "frames") if proxy.exists() else None
+    peak_job = pool.submit(audio_peaks, audio) if audio is not None else None
 
     chat_path = work_dir / "chat.json"
     if chat_path.exists():
@@ -143,30 +165,17 @@ def run_scan(work_dir: Path) -> Path:
     meta_dict = meta if isinstance(meta, dict) else {}
 
     if audio is not None:
-        prompt = build_initial_prompt(meta_dict)
-        transcript = transcribe_audio(
-            audio,
-            model_size="small",
-            beam_size=2,
-            vad_filter=True,
-            condition_on_previous_text=False,
-            initial_prompt=prompt,
-        )
-        if needs_medium_retry(_transcript_text(transcript)):
-            transcript = transcribe_audio(
-                audio,
-                model_size="medium",
-                beam_size=5,
-                vad_filter=True,
-                condition_on_previous_text=False,
-                initial_prompt=prompt,
-            )
-        language_or_stop(transcript)
-        (work_dir / "transcript.json").write_text(json.dumps(transcript, indent=2), encoding="utf-8")
-        signals.extend(audio_peaks(audio))
-        signals.extend(transcript_signals(transcript))
+        transcript = transcribe_source(work_dir)
+        speech_signals = [*peak_job.result(), *transcript_signals(transcript)]
         if transcript.get("segments"):
             duration = max(duration, max(float(segment.get("end") or 0) for segment in transcript["segments"]))
+
+    if frame_job is not None:
+        frame_count, frame_hits = frame_job.result()
+        duration = max(duration, float(frame_count))
+        signals = frame_hits + signals
+    pool.shutdown()
+    signals.extend(speech_signals)
 
     if meta_dict:
         if meta_dict.get("duration"):
@@ -181,9 +190,6 @@ def run_scan(work_dir: Path) -> Path:
 
     if transcript is not None:
         write_transcript_map(work_dir, transcript, signals)
-
-    if proxy.exists():
-        sample_peak_frames(proxy, work_dir / "peak_frames", [signal["t"] for signal in signals])
 
     duration = duration or 1.0
     candidates = skim_gaps(merge_candidates(signals, duration), duration)

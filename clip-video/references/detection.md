@@ -73,16 +73,16 @@ Mechanical signals (`audio`, `frames`, `transcript`) are calibrated globally (re
 
 ### Uncapped clip count (0 to N)
 
-There is **no** maximum clip cap per video (never artificially stop at 4, and never pad up to 4 with weaker clips). Keep **every** genuinely viral standalone moment that passes all 10 checklist items—whether that is `0`, `1`, `2`, `6`, or `12+` on a long VOD. Every dropped Tier-1/Tier-2 candidate must get a specific reason naming what failed (never bulk-drop dozens of candidates with a single copy-pasted line).
+There is **no** maximum clip cap per video (never artificially stop at 4, and never pad up to 4 with weaker clips). Keep **every** genuinely viral standalone moment that passes all 10 checklist items-whether that is `0`, `1`, `2`, `6`, or `12+` on a long VOD. Every dropped Tier-1/Tier-2 candidate must get a specific reason naming what failed (never bulk-drop dozens of candidates with a single copy-pasted line).
 
 ### The Viral Gold Standard (What Actually Makes a Clip Pop)
 
 Use this benchmark (exemplified by a continuous high-energy rant/escalation like `mass zerg until it melts -> remove all limitations -> instant panic`) when separating true keepers from "okay" moments:
 
-1. **Instant in-media-res absurdity or stakes at `t = 0.0s`:** The very first spoken line or visual frame drops the stranger straight into a wild claim, panic, or impossible goal—zero preamble.
+1. **Instant in-media-res absurdity or stakes at `t = 0.0s`:** The very first spoken line or visual frame drops the stranger straight into a wild claim, panic, or impossible goal-zero preamble.
 2. **Relentless rising escalation (`speech_density_wps` + `escalation_score`):** Pace and vocal energy build like a crescendo rather than meandering through flat setup chatter.
 3. **Unmistakable vocal/emotional peak:** Yelling, panic, disbelief, or deadpan shock that reads immediately on the streamer's face and voice (automatically triggering screen-hit scream captions on yells).
-4. **Sharp twist or punchline payoff at the end:** The clip lands on an immediate reversal, fail, or punchline and cuts cleanly right after the reaction—zero trailing explanation.
+4. **Sharp twist or punchline payoff at the end:** The clip lands on an immediate reversal, fail, or punchline and cuts cleanly right after the reaction-zero trailing explanation.
 
 ### Excising dead air, stalls, tangents & Exact Mixing-Cut Rules (`--segments`)
 
@@ -97,7 +97,7 @@ Never judge from transcript alone:
 
 - In-game NPC voices and scripted dialogue look like streamer speech in raw text.
 - Visual-action stakes (dodges, physics fails, UI counters, sightlines) vanish from a transcript.
-- Vocal delivery—yelling, voice cracking, deadpan timing, laughter—exists only in the audio.
+- Vocal delivery-yelling, voice cracking, deadpan timing, laughter-exists only in the audio.
 
 Overlapping windows stay only if each clip stands alone as its own beat. If two windows are the same moment, keep the stronger one and drop the duplicate.
 
@@ -116,7 +116,7 @@ Keep a window only if every item passes.
 9. Standalone speech. No "like I said", no unexplained name, no joke that only works if you watched the last hour.
 10. Would you watch it on someone else's channel? If the only reason to keep it is that this streamer did it, drop it.
 
-**Active silence vs. dead middle:** Silence during active play—dodging, aiming, sneaking, climbing, or a visible buildup where tension keeps rising—is *active silence*, not dead middle. Treat transcript-reported speech gaps (`speech_gap_s`) as advisory only. Actual dead middle (`dead_middle_s`) is walking, loading, menus, AFK time, or stalled waiting where nothing escalates.
+**Active silence vs. dead middle:** Silence during active play-dodging, aiming, sneaking, climbing, or a visible buildup where tension keeps rising-is *active silence*, not dead middle. Treat transcript-reported speech gaps (`speech_gap_s`) as advisory only. Actual dead middle (`dead_middle_s`) is walking, loading, menus, AFK time, or stalled waiting where nothing escalates.
 
 ## Genre notes
 

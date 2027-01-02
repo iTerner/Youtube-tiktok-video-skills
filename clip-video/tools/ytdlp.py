@@ -1,6 +1,9 @@
 import os
+import re
 import shutil
 import subprocess
+import sys
+import time
 from pathlib import Path
 
 from tools.paths import ROOT
@@ -25,6 +28,9 @@ def _find_deno() -> str | None:
     return None
 
 
+ATTEMPTS = 4
+RETRY_WAIT_S = 2
+_TEMPORARY = re.compile(r"HTTP Error (?:403|429|5\d\d)|timed? ?out|connection|IncompleteRead|ffmpeg exited", re.I)
 _AUTH_MARKERS = ("sign in to confirm you", "not a bot", "use --cookies")
 
 
@@ -70,26 +76,35 @@ def _cookie_arg_used(args: list[str]) -> str | None:
 
 
 def run_ytdlp(args: list[str], dest=None):
-    completed = subprocess.run(args, capture_output=True, text=True)
-    if completed.returncode != 0:
-        combined = f"{completed.stderr or ''}\n{completed.stdout or ''}".lower()
-        if any(marker in combined for marker in _AUTH_MARKERS):
-            cookie_arg = _cookie_arg_used(args)
-            if cookie_arg:
-                raise ClipStop(
-                    f"YouTube rejected the cookies at {cookie_arg} (expired or rotated). "
-                    "Re-export fresh YouTube cookies to that file and retry."
-                )
-            raise ClipStop(
-                f"YouTube requires sign-in cookies for this video. Save exported YouTube cookies to "
-                f"{default_cookies_path()} (or pass --cookies / set YTDLP_COOKIES) and retry."
-            )
-        raise subprocess.CalledProcessError(
-            completed.returncode,
-            args,
-            output=completed.stdout,
-            stderr=completed.stderr,
+    """Run yt-dlp. YouTube refuses a correct request now and then (HTTP 403), so try again."""
+    for attempt in range(1, ATTEMPTS + 1):
+        # Without a fixed encoding, Windows decodes with its own code page and stops at foreign titles.
+        completed = subprocess.run(
+            args, capture_output=True, encoding="utf-8", errors="replace", env={**os.environ, "PYTHONUTF8": "1"}
         )
-    if dest is not None:
-        return dest
-    return completed.stdout
+        if completed.returncode == 0:
+            return completed.stdout if dest is None else dest
+        output = f"{completed.stderr or ''}\n{completed.stdout or ''}"
+        _stop_on_sign_in(args, output.lower())
+        if attempt == ATTEMPTS or not _TEMPORARY.search(output):
+            break
+        time.sleep(RETRY_WAIT_S * attempt)
+    reason = next((line for line in reversed(output.splitlines()) if "ERROR" in line), output.strip()[-300:])
+    print(f"yt-dlp failed: {reason}", file=sys.stderr)
+    raise subprocess.CalledProcessError(
+        completed.returncode, args, output=completed.stdout, stderr=completed.stderr
+    )
+
+
+def _stop_on_sign_in(args: list[str], output: str) -> None:
+    if not any(marker in output for marker in _AUTH_MARKERS):
+        return
+    if cookies := _cookie_arg_used(args):
+        raise ClipStop(
+            f"YouTube rejected the cookies at {cookies} (expired or rotated). "
+            "Re-export fresh YouTube cookies to that file and retry."
+        )
+    raise ClipStop(
+        f"YouTube requires sign-in cookies for this video. Save exported YouTube cookies to "
+        f"{default_cookies_path()} (or pass --cookies / set YTDLP_COOKIES) and retry."
+    )

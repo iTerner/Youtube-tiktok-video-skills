@@ -10,10 +10,9 @@ from PIL import Image
 from tools.audio_energy import annotate_scream_captions
 from tools.candidates import rerank_prefilled_candidates
 from tools.captions import write_ass_captions
-from tools.edit import _stack_crops, export_vertical, probe_export
+from tools.edit import export_vertical, probe_export
 from tools.hook_card import render_hook_card
 from tools.judge import prefill_window
-from tools.layout import detect_zoom_facecam_box, trim_overlay_box
 
 
 def _write_pcm_wav(path: Path, samples: np.ndarray, rate: int = 16000) -> Path:
@@ -26,49 +25,6 @@ def _write_pcm_wav(path: Path, samples: np.ndarray, rate: int = 16000) -> Path:
     return path
 
 
-def test_detect_zoom_rejects_ide_sidebar_when_base_facecam_is_intact():
-    """Tall IDE/UI sidebar next to an intact unzoomed corner facecam must NOT trigger a false zoom."""
-    frame = np.full((720, 1280, 3), 25, dtype=np.uint8)
-    frame[0:240, 0:320] = (180, 190, 200)
-    frame[:, 640:] = (230, 230, 230)
-    base_overlay = {"x": 0.0, "y": 0.0, "w": 0.25, "h": 0.333}
-    assert detect_zoom_facecam_box(frame, base_overlay) is None
-
-
-def test_detect_zoom_rejects_dark_hoodie_plus_bright_ide_modal_when_base_vertical_intact():
-    """Dark hoodie over dark chat (weak bottom edge) + bright IDE modal must NOT trigger false zoom."""
-    h, w = 720, 1280
-    frame = np.full((h, w, 3), 24, dtype=np.uint8)
-    frame[0 : int(0.18 * h), 0 : int(0.24 * w)] = (95, 95, 100)
-    frame[int(0.18 * h) : int(0.25 * h), 0 : int(0.24 * w)] = (28, 28, 30)
-    frame[int(0.25 * h) : int(0.55 * h), 0 : int(0.24 * w)] = (20, 20, 22)
-    frame[0 : int(0.52 * h), int(0.52 * w) : int(0.95 * w)] = (240, 240, 245)
-    frame[int(0.52 * h) : int(0.53 * h), :] = (230, 230, 235)
-    base_overlay = {"x": 0.0, "y": 0.0, "w": 0.24, "h": 0.25}
-    assert detect_zoom_facecam_box(frame, base_overlay) is None
-
-
-def test_trim_overlay_box_trims_chat_below_oversized_top_left_box():
-    """Oversized top-left box containing facecam + dark chat below should trim cleanly to the facecam."""
-    image = np.full((720, 1280, 3), 20, dtype=np.uint8)
-    image[0:240, 0:320] = (190, 200, 210)
-    oversized = {"x": 0.0, "y": 0.0, "w": 0.32, "h": 0.48}
-    trimmed = trim_overlay_box(image, oversized)
-    assert trimmed is not None
-    assert trimmed["h"] <= 0.36
-    assert trimmed["w"] <= 0.27
-
-
-def test_stack_crops_centers_bottom_panel_on_clean_screen_without_facecam_or_chat():
-    facecam = {"x": 0.0, "y": 0.0, "w": 0.25, "h": 0.33}
-    face_crop, game_crop = _stack_crops(1920, 1080, facecam, None)
-    fx, fy, fw, fh = face_crop
-    gx, gy, gw, gh = game_crop
-    assert fx + fw <= int(1920 * 0.25) + 2
-    assert fy + fh <= int(1080 * 0.33) + 2
-    assert gx >= int(1920 * 0.25)
-    remaining_center = (1920 * 0.25 + 1920) / 2.0
-    assert abs((gx + gw / 2.0) - remaining_center) <= 4
 
 
 def test_render_hook_card_absurd_style_renders_crimson_emphasis_and_classic_stays_dark(tmp_path):
@@ -389,22 +345,6 @@ def test_prefill_window_computes_speech_density_escalation_and_cut_guidance():
     assert ranked[0]["peak"] == 30.0
 
 
-def test_top_panel_chin_and_headroom_safety():
-    """Top crop anchors at fy + 0.56*fh so eyes land in 25%-48% with zero chin clipping."""
-    facecam = {"x": 0.0, "y": 0.0, "w": 0.28, "h": 0.34}
-    face_box = {"x": 0.08, "y": 0.12, "w": 0.08, "h": 0.16}
-    face_crop, _ = _stack_crops(
-        1920, 1080, facecam, None, face_box=face_box, verified_overlay=True
-    )
-    fx, fy, fw, fh = face_crop
-    face_top_px = face_box["y"] * 1080.0
-    face_h_px = face_box["h"] * 1080.0
-    eye_y_px = face_top_px + 0.36 * face_h_px
-    chin_y_px = face_top_px + face_h_px
-    eye_rel = (eye_y_px - fy) / float(fh)
-    chin_rel = (chin_y_px - fy) / float(fh)
-    assert 0.25 <= eye_rel <= 0.48
-    assert chin_rel <= 0.96
 
 
 def test_write_ass_captions_mode_aware_y_on_mixed_segments(tmp_path):

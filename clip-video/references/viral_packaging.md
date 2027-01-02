@@ -1,100 +1,104 @@
 # Viral Packaging (TikTok & YouTube Shorts)
 
-Every kept clip is packaged to win the first 20–60 minute algorithmic seed test on both **TikTok** and **YouTube Shorts**.
+Copy cannot save a weak clip. YouTube ranks a Short by three things: does the viewer stay or swipe, how much of it do they watch, and do they like it ([YouTube Help](https://support.google.com/youtube/answer/11914225)). TikTok gives the most weight to watch time, and it reads the caption, the hashtags and the sound to find the first viewers. So each text has one job:
 
-Both platforms operate as **interest-graph search engines** driven by five core ranking signals:
+| Text | Job | Where the viewer sees it |
+| --- | --- | --- |
+| Hook title | Stop the swipe | On the video, first 5 s, often without sound |
+| Captions | Hold the viewer | On the video, all the time |
+| Cover words | Win the tap on the profile | Profile grid, about 200 px wide |
+| TikTok caption | Get the right first viewers, start comments | Below the video, and in search |
+| YouTube title | Get the right first viewers, name the moment | Below the video, and in search |
+| YouTube description | Search, credit | Search only |
+| Pinned comment | Start the first replies | Top of the comments |
 
-1. **Viewed vs. Swiped-Away Rate (First 1–3 seconds):** The #1 gatekeeper. If viewers swipe in the first 2 seconds, distribution stops immediately.
-2. **Average Percentage Viewed (APV) & Replays/Loops:** Cutting dead air and mid-clip interruptions keeps retention high through the payoff.
-3. **Shares (DM sends) & Saves:** The heaviest viral breakout multipliers.
-4. **Comment Velocity:** Debate questions and polarizing reactions in the caption drive early comments.
-5. **Text & Audio SEO Indexing:** Both platforms index spoken audio, on-screen text, titles, descriptions, and hashtags to match the clip to the right interest pool.
+**One fact per text.** The viewer reads the hook, the title and the caption in the same second. If two of them say the same thing, one is wasted.
 
----
+## 1. Before you write: the three answers
 
-## 1. On-Screen Hook Title Banner (`--hook-title`, First 4–6 Seconds)
+Watch the clip and write these down. All copy comes from them.
 
-Pass `--hook-title` (default `--hook-duration 5.0`) to render a high-contrast rounded white pill banner with bold dark text and native full-color emojis for the opening seconds, modeled on viral streamer clip formats (145k–2.2M+ view references).
+1. **Emotion you can see:** what do the face and the voice do? (cries with laughter, goes silent, screams at a screen)
+2. **Specific cause:** the strangest true detail, with a name or a number. (an AI manager named Hank, $0.17 left, 46 agents)
+3. **Open question:** what does the viewer not know at second 3?
 
-### Rules for Writing `--hook-title`
+If answer 2 fits any other clip, you have not found the detail yet. If there is no answer 3, the clip starts too late or shows the end too early.
 
-- **Split-Task Rule:** Never repeat the first spoken sentence verbatim. The audio delivers emotion/chaos; the hook banner gives a stranger instant context and an **open loop** (especially for sound-off scrollers).
-- **Length:** 6–14 words (under 95 characters) so a viewer reads it in under 2 seconds.
-- **Tone & Absurd Emphasis (`--hook-style absurd`, default):** Conversational, punchy, slightly absurd or chaotic — honest to the clip, **never spoiling the payoff**. Wrap 1–2 absurd/impact words in `*asterisks*` or ALL CAPS (e.g. `xQc told his AI to *MELT* his PC then immediately panicked 😭`) so they pop at `1.24×` size in crimson-red inside the chunky white pill with a subtle chaotic tilt. Pass `--hook-style classic` only if uniform styling is explicitly requested.
-- **Strategic Emoji Anchor:** End with **1–2 high-contrast expressive emojis** that signal the emotional tone:
-  - `😭` / `💀` — hilarious fail, unhinged rant, disbelief
-  - `😤` / `🔥` — intense lock-in, hype, clutch, cooking
-  - `🤯` — insane glitch, unexpected twist, crazy result
-  - `👀` — curiosity gap, subtle reveal
-- **No Swears:** Keep public on-screen hook titles free of raw swears.
-- **No Redundant Clutter:** When using `--hook-title` as the viral opening banner, leave `--title ""` empty (or use a very short label only if explicitly desired) so the timed hook card stays clean and disappears after ~5 seconds.
+## 2. Hook title (`--hook-title`)
 
-### Proven Hook Title Templates
+- 5–10 words, at most 60 characters, 1 emoji at the end.
+- Say the cause and hold back the result. Never write the payoff.
+- Do not repeat the first spoken line. The sound is off for many viewers: give the context that they miss.
+- Put the one absurd word in `*stars*`.
+- A stranger must understand it. Explain the role, not the name, when the name is not famous: "his AI manager", not "Hank".
 
-- `[Streamer] tried [absurd/high-stakes action] and immediately lost it 😭`
-- `[Streamer] started [unusual setup] and is already pushing limits 😭`
-- `[Streamer] told [AI/game/person] to lock in and it went off the rails 😤`
-- `Wait until you see what happens when [Streamer] asks [tool/person] for ONE thing 💀`
-- `[Streamer] really thought [expectation] was going to work 🤯`
+| Weak | Strong | Why |
+| --- | --- | --- |
+| `xQc tried AI and immediately lost it 😭` | `his AI manager just called *HR* on him 💀` | Names the event |
+| `Wait until you see what happens 🤯` | `he asked for a mouse. it built *THIS* 😭` | The gap is about this clip |
 
----
+## 3. YouTube title (`youtube_title`, `youtube_title_alt`)
 
-## 2. TikTok Caption Formula (`tiktok_caption`)
+- At most 45 characters. The limit is 100, but the feed cuts the rest.
+- Pattern of the xQc clips with the most views: **name + visible emotion + "after / because" + specific cause**. Example: "xQc dies laughing after his AI screams for no reason" (31 s, 912 K views).
+- Streamer name first. It is the search word and the reason to stop.
+- At most 1 emoji, no hashtag, no ALL-CAPS sentence. One word in caps is fine.
+- `youtube_title_alt` uses another angle on the same moment, not other words for the same angle. Use it when "viewed" is below the usual level of the channel after 24 hours.
 
-TikTok indexes the caption for **TikTok SEO** while using it to trigger comments and shares.
+## 4. TikTok caption (`tiktok_caption`)
 
-### Structure
+Ready to paste: text first, hashtags last.
 
-1. **Line 1 — Punchy Hook + Search Keywords + 1 Emoji:** Name the streamer, the specific game/tool/AI model, and the absurd tension in 1 short sentence.
-   - Example: `xQc really told Claude to lock in on his Roblox map 😤`
-   - Example: `xQc tried voice-prompting AI to build a game and completely broke 💀`
-2. **Line 2 — Comment-Bait / Debate Question (Optional but high leverage):** Give viewers an effortless reason to comment in the first 60 minutes.
-   - Example: `Genius prompt or worst dev alive?`
-   - Example: `Would you actually play this game?`
-3. **Hashtags (3–5 Focused Tags):**
-   - 1 streamer/creator tag (e.g., `#xqc`)
-   - 1–2 specific topic/game/trend tags (e.g., `#vibecoding #claude #ai` or `#valorant`)
-   - 1 niche community tag (e.g., `#twitchclips` or `#gamingclips`)
-   - **Avoid dead spam tags:** Never waste slots on `#viral`, `#trending`, `#foryoupage`, `#explorepage`, or `#blowthisup`. They dilute algorithmic categorization.
+- At most 30 words of text.
+- Sentence 1: the moment in the words that a person types in search: streamer + game or tool + what happens.
+- Sentence 2: a question that only this clip can get, with two sides or a quick answer. "Would you work for Hank or quit on day one?"
+- 3–5 hashtags. TikTok accepts 5 at most: streamer, topic, tool or game, community.
 
----
+## 5. YouTube description (`youtube_description`)
 
-## 3. YouTube Shorts Title Formula (`youtube_title`)
+- Sentence 1: what happens, with the full names of the streamer, the game and the tools. Do not give away the end.
+- Sentence 2: credit. "Clip from xQc's stream, full video on his channel."
+- Last line: 3–5 hashtags with `#shorts`. YouTube shows at most three of them at the title.
+- Do not repeat the TikTok caption.
 
-- **Hard limit:** <= 100 characters (emojis count as 2).
-- **Mobile safe zone:** **Front-load the hook in the first 40–55 characters** so mobile feeds never truncate the punch.
-- **Formula:** `[Streamer] + [Crazy/Curiosity Moment] + [1 Emoji]` — zero spoilers, zero swears.
-- Examples:
-  - `xQc Tells Claude To Lock In On His Game 😤`
-  - `xQc Loses It Voice-Prompting AI To Build A Game 😭`
-  - `xQc Fires GPT-6.3 Mid-Stream Then Immediately Regrets It 💀`
+## 6. Pinned comment (`pinned_comment`)
 
----
+- The channel posts it in the first minute and pins it.
+- Take a side in one short sentence, then ask. People reply to correct an opinion.
+- Another question than in the caption.
 
-## 4. YouTube Shorts Description Formula (`youtube_description`)
+## 7. Cover words (`--cover-words`)
 
-YouTube Shorts has an independent search index that reads the description heavily.
+- 1–3 words, large. The subject, not the reaction: `AI HR`, `$0.17 LEFT`.
 
-### Structure
+## 8. What does not go in
 
-1. **Sentences 1–2 (Natural SEO Summary):** Describe what happens in the clip using exact searchable terms (streamer name, game/model/tool name, core conflict) **without giving away the ending**.
-2. **Sentence 3 (Engagement Prompt):** One short question inviting comments.
-3. **Bottom Line (Hashtags):** 3–5 relevant hashtags including `#shorts`, the streamer tag, and 2–3 topic/game tags.
+- **Hype words:** insane, crazy, epic, gone wrong, wait for it, you won't believe. They promise and do not say what happens.
+- **Questions that fit every clip:** "Thoughts?", "Agree?", "What do you think?".
+- **Requests for engagement:** "like if", "tag a friend", "comment YES", "follow for more". TikTok forbids content that tricks its recommendation system. Followers come from clips of the same kind, posted often.
+- **Spam hashtags:** `#fyp`, `#viral`, `#trending`. They name no topic and use one of five places.
+- **Untrue drama.** The viewer leaves, and YouTube removes misleading hashtags and metadata.
+- **The same sentence in many clips.** YouTube checks channels for mass-produced content. Each clip of a batch needs another sentence form, another question and another emoji.
 
-### Example
+## 9. The check
 
-```text
-xQc tries voice-prompting an AI to build a custom cheese wheel game live on stream and loses it when the model refuses to listen. Would you let AI code your game like this?
+`finish-keep` runs `tools/copycheck.py`:
 
-#shorts #xqc #ai #vibecoding #gaming
+- **Stops the export:** a missing field, more than 5 hashtags in the TikTok caption, a YouTube title over 100 characters, a swear.
+- **Prints `viral copy warning`:** each other rule that a program can test. Correct every warning, or write the reason in `WORK/notes.txt`.
+
+Then read all copy of the batch in one go, as a stranger: would you stop for this one?
+
+## COPY.json
+
+```json
+{
+  "tiktok_caption": "xQc built an office full of AI workers and one of them reported him to HR. Would you work for Hank or quit on day one? #xqc #ai #vibecoding #gamedev",
+  "youtube_title": "xQc gets reported to HR by his own AI 💀",
+  "youtube_title_alt": "xQc's AI employee has had enough of him",
+  "youtube_description": "xQc walks through the office game that his AI agents made, and one AI employee calls human resources on him. Clip from xQc's stream, full video on his channel.\n#shorts #xqc #ai #vibecoding",
+  "pinned_comment": "The AI was right to report him. Whose side are you on?",
+  "hashtags": "#xqc #ai #vibecoding #gamedev #shorts",
+  "why": "He annoys an AI worker, it says it calls HR, he laughs. A stranger gets it without the stream."
+}
 ```
-
----
-
-## 5. Pre-Export Lint Check
-
-Run `tools.copycheck.validate_viral_copy(copy_fields, hook_title=hook_title)` to catch:
-- YouTube titles over 60 chars (mobile truncation risk)
-- Hashtag counts outside 3–6 or spam tags (`#viral`, `#trending`, `#foryoupage`)
-- Missing `#shorts`
-- Overly long (> 95 chars) or profane hook titles

@@ -1,6 +1,5 @@
 import json
 import shutil
-import subprocess
 from pathlib import Path
 
 from tools.validate import ClipStop, classify_url, reject_metadata
@@ -69,8 +68,11 @@ def download_proxy(url: str, dest: Path, runner=None) -> Path:
     runner = runner or _default_runner
     runner(
         _ytdlp(
+            # H.264: one picture per second takes 50 times less time than from AV1.
+            "-S",
+            "res:480,vcodec:h264,proto",
             "-f",
-            "bv*[height<=480]+ba/b[height<=480]/b",
+            "bv*+ba[ext=m4a]/bv*+ba/b",
             "-o",
             str(dest),
             url,

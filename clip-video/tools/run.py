@@ -4,6 +4,7 @@ import os
 import sys
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
@@ -14,11 +15,16 @@ from tools.cut import cut_segments_with_fallback, cut_window_with_fallback, pars
 from tools.edit import export_vertical
 from tools.ingest import download_audio, download_proxy, fetch_metadata, fetch_optional_signals
 from tools.naming import next_output_dir
-from tools.package import cleanup_work, publish_analysis, write_zero_clip_run
+from tools.package import add_to_hub, cleanup_work, publish_analysis, write_zero_clip_run
 from tools.paths import ensure_runtime_dirs, work_root
-from tools.scan import run_scan
+from tools.scan import run_scan, transcribe_source
 from tools.validate import ClipStop
 from tools.ytdlp import resolve_cookies_path
+
+
+def _audio_then_speech(url: str, work_dir: Path) -> None:
+    download_audio(url, work_dir / "audio.m4a")
+    transcribe_source(work_dir)
 
 
 def prepare_run(url: str, override: str | None = None) -> dict:
@@ -33,13 +39,24 @@ def prepare_run(url: str, override: str | None = None) -> dict:
         write_zero_clip_run(output_dir, "Source is under 30 seconds.")
         cleanup_work(work_dir)
         return {"work_dir": work_dir, "output_dir": output_dir, "meta": meta, "zero": True}
-    download_audio(url, work_dir / "audio.m4a")
-    download_proxy(url, work_dir / "proxy.mp4")
-    fetch_optional_signals(url, work_dir)
+    # Independent downloads: YouTube limits the speed of each one, not the sum.
+    with ThreadPoolExecutor() as pool:
+        jobs = [
+            pool.submit(_audio_then_speech, url, work_dir),
+            pool.submit(download_proxy, url, work_dir / "proxy.mp4"),
+            pool.submit(fetch_optional_signals, url, work_dir),
+        ]
+    for job in jobs:
+        job.result()
     return {"work_dir": work_dir, "output_dir": output_dir, "meta": meta, "zero": False}
 
 
 def main() -> None:
+    # An agent reads the output through a pipe. Windows then uses an old code page that
+    # stops at a Hebrew folder name or an emoji.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser()
     parser.add_argument("--url", required=True)
     parser.add_argument("--folder")
@@ -87,6 +104,7 @@ def main() -> None:
     )
     parser.add_argument("--kept-count", type=int, default=None)
     parser.add_argument("--reason")
+    parser.add_argument("--hub", help="With --stage finish: folder that gets one subfolder per kept clip.")
     parser.add_argument("--cookies", help="Optional path to Netscape cookies.txt for yt-dlp.")
     args = parser.parse_args()
     started = time.perf_counter()
@@ -103,10 +121,10 @@ def _run(args) -> None:
     def _json_arg(value, default):
         if not value:
             return default
-        path = Path(value)
-        if path.exists():
-            return json.loads(path.read_text(encoding="utf-8"))
-        return json.loads(value)
+        if value.lstrip()[:1] in ("{", "["):
+            return json.loads(value)
+        # utf-8-sig: PowerShell writes a byte order mark at the start of the file.
+        return json.loads(Path(value).read_text(encoding="utf-8-sig"))
 
     def _parse_red_phrases(raw: str) -> list[str]:
         text = str(raw or "").strip()
@@ -200,6 +218,9 @@ def _run(args) -> None:
             if args.kept_count is None:
                 raise SystemExit("Pass --kept-count.")
             print(finish_run(work_dir, output_dir, kept_count=args.kept_count, reason=args.reason))
+            if args.hub:
+                for folder in add_to_hub(output_dir, Path(args.hub)):
+                    print(folder)
     except ClipStop as exc:
         raise SystemExit(exc.message)
     except ValueError as exc:
