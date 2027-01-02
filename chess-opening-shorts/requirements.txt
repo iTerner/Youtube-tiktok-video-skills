@@ -1,0 +1,7 @@
+﻿python-chess
+pydantic
+edge-tts
+numpy
+soundfile
+playwright
+pytest

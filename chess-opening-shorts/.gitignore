@@ -1,0 +1,4 @@
+﻿output/
+assets/sfx_cache/
+__pycache__/
+*.pyc

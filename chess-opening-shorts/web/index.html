@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1080, height=1920, initial-scale=1.0" />
+  <title>Chess Trap Shorts Studio</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/node_modules/three/build/three.module.js",
+        "three/addons/": "/node_modules/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="viewport">
+    <div id="canvas-root"></div>
+
+    <!-- Floating Chess.com-style move evaluation badges (projected from 3D) -->
+    <div id="badges"></div>
+
+    <!-- Word-by-word semantic caption pills (top 11.5%) -->
+    <div id="captions" class="hidden"></div>
+
+    <!-- Top tilted chapter / hook strip (top 18.2%, -2deg) -->
+    <div id="banner-top" class="banner-slot hidden"></div>
+
+    <!-- In-board / lower-third tilted punch banner (bottom 24%, -4deg) -->
+    <div id="banner-board" class="banner-slot hidden"></div>
+
+    <!-- Dimmed endcard scrim + CTA pill -->
+    <div id="endcard" class="hidden">
+      <div class="endcard-inner">
+        <div id="endcard-cta" class="endcard-cta">FOLLOW FOR A NEW TRAP EVERY DAY</div>
+        <div id="endcard-handle" class="endcard-handle"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./scene.js"></script>
+</body>
+</html>
